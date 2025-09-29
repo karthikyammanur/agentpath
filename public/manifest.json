@@ -1,0 +1,20 @@
+{
+  "name": "AgentFlow - AI Agent Deployment Platform",
+  "short_name": "AgentFlow",
+  "description": "Deploy, manage, and scale AI agents with enterprise-grade infrastructure",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3b82f6",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable any"
+    }
+  ],
+  "categories": ["productivity", "developer", "business"],
+  "orientation": "portrait-primary",
+  "prefer_related_applications": false
+}
