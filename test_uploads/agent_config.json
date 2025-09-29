@@ -1,0 +1,8 @@
+﻿{
+  "name": "SimpleAgent",
+  "version": "1.0.0",
+  "description": "A simple test agent for upload testing",
+  "runtime": "python3.11",
+  "entryPoint": "simple_agent.py",
+  "dependencies": []
+}
