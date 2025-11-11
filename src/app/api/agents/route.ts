@@ -1,107 +1,75 @@
-import { NextRequest } from "next/server"
-import { getServerSession } from "next-auth"
-import { z } from "zod"
-import { authOptions } from "@/lib/auth"
-import { AgentService } from "@/lib/supabase"
-import { CreateAgentSchema, createSuccessResponse, createErrorResponse } from "@/lib/api"
+import { NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
 
-// GET /api/agents - Get all agents for the authenticated user
-export async function GET(request: NextRequest) {
+import { prisma } from '@/lib/prisma';
+import { authOptions } from '@/lib/auth';
+
+export async function GET() {
   try {
-    const session = await getServerSession(authOptions)
-    
-    if (!session?.user?.email) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Unauthorized")), 
+    const session = await getServerSession(authOptions);
+
+    let userId = session?.user?.id;
+    if (!userId && process.env.NODE_ENV === 'development') {
+      console.log('Development mode: Using mock user for testing');
+      userId = 'dev-user-123';
+
+      try {
+        await prisma.user.upsert({
+          where: { id: userId },
+          update: {},
+          create: {
+            id: userId,
+            email: 'dev-user@example.com',
+            name: 'Development User',
+            username: 'dev-user',
+          },
+        });
+      } catch (error) {
+        console.log('Mock user already exists or error creating:', error);
+      }
+    }
+
+    if (!userId) {
+      return NextResponse.json(
+        { success: false, error: 'Authentication required' },
         { status: 401 }
-      )
+      );
     }
 
-    const url = new URL(request.url)
-    const page = parseInt(url.searchParams.get("page") || "1")
-    const limit = parseInt(url.searchParams.get("limit") || "10")
-    const status = url.searchParams.get("status") as string | null
+    const agents = await prisma.agent.findMany({
+      where: {
+        userId,
+      },
+      include: {
+        _count: {
+          select: {
+            executions: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
 
-    const filters = status ? { status } : {}
-    
-    const agents = await AgentService.getAgentsByUserId(
-      session.user.id!,
-      filters,
-      page,
-      limit
-    )
-
-    return new Response(
-      JSON.stringify(createSuccessResponse(agents)), 
-      { status: 200 }
-    )
+    return NextResponse.json({
+      success: true,
+      data: agents.map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+        description: agent.description,
+        status: agent.status,
+        deploymentUrl: agent.deployedUrl ?? null,
+        createdAt: agent.createdAt,
+        executionCount: agent._count.executions,
+        language: agent.language,
+      })),
+    });
   } catch (error) {
-    console.error("GET /api/agents error:", error)
-    return new Response(
-      JSON.stringify(createErrorResponse("Internal server error")), 
+    console.error('Agents list error:', error);
+    return NextResponse.json(
+      { success: false, error: 'Failed to fetch agents' },
       { status: 500 }
-    )
-  }
-}
-
-// POST /api/agents - Create a new agent
-export async function POST(request: NextRequest) {
-  try {
-    const session = await getServerSession(authOptions)
-    
-    if (!session?.user?.email) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Unauthorized")), 
-        { status: 401 }
-      )
-    }
-
-    const body = await request.json()
-    const validatedData = CreateAgentSchema.parse(body)
-
-    // Check if agent name already exists for this user
-    const existingAgent = await AgentService.getAgentByName(
-      session.user.id!,
-      validatedData.name
-    )
-
-    if (existingAgent) {
-      return new Response(
-        JSON.stringify(createErrorResponse("An agent with this name already exists")), 
-        { status: 409 }
-      )
-    }
-
-    const agentData = {
-      name: validatedData.name,
-      display_name: validatedData.display_name,
-      description: validatedData.description,
-      code: validatedData.code,
-      template_id: validatedData.template_id,
-      user_id: session.user.id!,
-      status: "draft" as const,
-      configuration: validatedData.configuration || {},
-      environment_variables: validatedData.environment_variables || {}
-    }
-
-    const agent = await AgentService.createAgent(agentData)
-
-    return new Response(
-      JSON.stringify(createSuccessResponse(agent)), 
-      { status: 201 }
-    )
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return new Response(
-        JSON.stringify(createErrorResponse(`Validation error: ${error.issues.map(e => e.message).join(', ')}`)), 
-        { status: 400 }
-      )
-    }
-
-    console.error("POST /api/agents error:", error)
-    return new Response(
-      JSON.stringify(createErrorResponse("Internal server error")), 
-      { status: 500 }
-    )
+    );
   }
 }

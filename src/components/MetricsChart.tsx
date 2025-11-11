@@ -1,25 +1,13 @@
 'use client';
 
 import React from 'react';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend
-} from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { motion } from 'framer-motion';
-import { ChartDataPoint, AgentStatusData } from '@/lib/mockData';
+
+import { TrendItem } from '@/lib/api/dashboard';
 
 interface MetricsChartProps {
-  requestsData: ChartDataPoint[];
-  agentStatusData: AgentStatusData[];
+  data: TrendItem[];
 }
 
 // Custom tooltip for line chart
@@ -27,11 +15,11 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     const data = payload[0];
     return (
-      <div className="bg-white border border-gray-200 rounded-lg shadow-lg p-3">
-        <p className="text-sm font-medium text-gray-900">{label}</p>
-        <p className="text-sm text-gray-600">
+      <div className="bg-black/90 backdrop-blur border border-white/20 rounded-lg shadow-lg p-3">
+        <p className="text-sm font-medium text-white">{label}</p>
+        <p className="text-sm text-white/70">
           <span className="inline-block w-3 h-3 bg-blue-500 rounded-full mr-2"></span>
-          Requests: <span className="font-semibold text-blue-600">
+          Requests: <span className="font-semibold text-blue-400">
             {data.value.toLocaleString()}
           </span>
         </p>
@@ -41,177 +29,60 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   return null;
 };
 
-// Custom tooltip for pie chart
-const CustomPieTooltip = ({ active, payload }: any) => {
-  if (active && payload && payload.length) {
-    const data = payload[0];
-    return (
-      <div className="bg-white border border-gray-200 rounded-lg shadow-lg p-3">
-        <p className="text-sm font-medium text-gray-900">{data.name}</p>
-        <p className="text-sm text-gray-600">
-          <span 
-            className="inline-block w-3 h-3 rounded-full mr-2"
-            style={{ backgroundColor: data.color }}
-          ></span>
-          Count: <span className="font-semibold" style={{ color: data.color }}>
-            {data.value}%
-          </span>
-        </p>
-      </div>
-    );
-  }
-  return null;
-};
-
-// Custom label for pie chart
-const renderCustomLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent, name }: any) => {
-  if (percent < 0.05) return null; // Don't show labels for very small slices
-  
-  const RADIAN = Math.PI / 180;
-  const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
-  const x = cx + radius * Math.cos(-midAngle * RADIAN);
-  const y = cy + radius * Math.sin(-midAngle * RADIAN);
-
+const MetricsChart: React.FC<MetricsChartProps> = ({ data }) => {
   return (
-    <text
-      x={x}
-      y={y}
-      fill="white"
-      textAnchor={x > cx ? 'start' : 'end'}
-      dominantBaseline="central"
-      className="text-xs font-medium"
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4 }}
+      className="bg-white/[0.03] backdrop-blur-xl rounded-xl border border-white/10 p-6"
     >
-      {`${(percent * 100).toFixed(0)}%`}
-    </text>
-  );
-};
+      <div className="mb-4">
+        <h3 className="text-lg font-semibold text-white mb-1">Execution Volume</h3>
+        <p className="text-sm text-white/60">Requests processed per day over the last week.</p>
+      </div>
 
-const MetricsChart: React.FC<MetricsChartProps> = ({ requestsData, agentStatusData }) => {
-  return (
-    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-      {/* Requests Over Time Chart */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.2 }}
-        className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm"
-      >
-        <div className="mb-4">
-          <h3 className="text-lg font-semibold text-gray-900 mb-1">
-            Agent Requests (Last 7 Days)
-          </h3>
-          <p className="text-sm text-gray-600">
-            Daily request volume with trend analysis
-          </p>
+      {data.length === 0 ? (
+        <div className="flex h-64 items-center justify-center text-sm text-white/60">
+          No execution data available yet.
         </div>
-        
+      ) : (
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart
-              data={requestsData}
-              margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-            >
-              <CartesianGrid 
-                strokeDasharray="3 3" 
-                stroke="#f1f5f9" 
-                strokeOpacity={0.8}
+            <LineChart data={data} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255, 255, 255, 0.1)" strokeOpacity={0.8} />
+              <XAxis 
+                dataKey="date" 
+                tick={{ fontSize: 12, fill: 'rgba(255, 255, 255, 0.6)' }} 
+                tickLine={{ stroke: 'rgba(255, 255, 255, 0.1)' }} 
+                axisLine={{ stroke: 'rgba(255, 255, 255, 0.1)' }} 
               />
-              <XAxis
-                dataKey="day"
-                tick={{ fontSize: 12 }}
-                tickLine={{ stroke: '#e2e8f0' }}
-                axisLine={{ stroke: '#e2e8f0' }}
-              />
-              <YAxis
-                tick={{ fontSize: 12 }}
-                tickLine={{ stroke: '#e2e8f0' }}
-                axisLine={{ stroke: '#e2e8f0' }}
-                tickFormatter={(value) => `${(value / 1000).toFixed(0)}K`}
+              <YAxis 
+                tick={{ fontSize: 12, fill: 'rgba(255, 255, 255, 0.6)' }} 
+                tickLine={{ stroke: 'rgba(255, 255, 255, 0.1)' }} 
+                axisLine={{ stroke: 'rgba(255, 255, 255, 0.1)' }} 
               />
               <Tooltip content={<CustomTooltip />} />
               <Line
                 type="monotone"
                 dataKey="requests"
-                stroke="#3B82F6"
+                stroke="url(#blueGradient)"
                 strokeWidth={3}
-                dot={{
-                  fill: '#3B82F6',
-                  strokeWidth: 2,
-                  stroke: '#fff',
-                  r: 4
-                }}
-                activeDot={{
-                  r: 6,
-                  fill: '#3B82F6',
-                  stroke: '#fff',
-                  strokeWidth: 2
-                }}
-                animationDuration={1000}
+                dot={{ fill: '#3B82F6', strokeWidth: 2, stroke: 'rgba(255, 255, 255, 0.2)', r: 4 }}
+                activeDot={{ r: 6, fill: '#3B82F6', stroke: '#fff', strokeWidth: 2 }}
+                animationDuration={800}
               />
+              <defs>
+                <linearGradient id="blueGradient" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#3B82F6" />
+                  <stop offset="100%" stopColor="#06B6D4" />
+                </linearGradient>
+              </defs>
             </LineChart>
           </ResponsiveContainer>
         </div>
-      </motion.div>
-
-      {/* Agent Status Distribution Chart */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.4 }}
-        className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm"
-      >
-        <div className="mb-4">
-          <h3 className="text-lg font-semibold text-gray-900 mb-1">
-            Agent Status Distribution
-          </h3>
-          <p className="text-sm text-gray-600">
-            Current status breakdown across all agents
-          </p>
-        </div>
-        
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={agentStatusData as any}
-                cx="50%"
-                cy="50%"
-                labelLine={false}
-                label={renderCustomLabel}
-                outerRadius={80}
-                innerRadius={35}
-                fill="#8884d8"
-                dataKey="value"
-                animationDuration={1000}
-              >
-                {agentStatusData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip content={<CustomPieTooltip />} />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-        
-        {/* Legend */}
-        <div className="grid grid-cols-2 gap-4 mt-4">
-          {agentStatusData.map((status, index) => (
-            <div key={index} className="flex items-center space-x-2">
-              <div
-                className="w-3 h-3 rounded-full"
-                style={{ backgroundColor: status.color }}
-              ></div>
-              <span className="text-sm text-gray-700 font-medium">
-                {status.name}
-              </span>
-              <span className="text-sm text-gray-500 ml-auto">
-                {status.value}%
-              </span>
-            </div>
-          ))}
-        </div>
-      </motion.div>
-    </div>
+      )}
+    </motion.div>
   );
 };
 

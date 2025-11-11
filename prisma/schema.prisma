@@ -4,8 +4,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // NextAuth.js required models
@@ -74,18 +75,24 @@ model Agent {
   displayName          String
   description          String                 @db.Text
   code                 String?                @db.Text
+  language             String?                // 'javascript' or 'python'
+  entryPoint           String?                // Main file for execution
   templateId           String?
   status               AgentStatus            @default(DRAFT)
   deployedUrl          String?
   configuration        Json                   @default("{}")
   environmentVariables Json                   @default("{}")
+  executionCount       Int                    @default(0)
+  lastExecutedAt       DateTime?
   createdAt            DateTime               @default(now())
   updatedAt            DateTime               @updatedAt
 
   // Relations
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  template    Template?    @relation(fields: [templateId], references: [id])
-  deployments Deployment[]
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template      Template?      @relation(fields: [templateId], references: [id])
+  deployments   Deployment[]
+  executions    Execution[]
+  executionLogs ExecutionLog[]
 
   @@unique([userId, name])
   @@map("agents")
@@ -128,6 +135,52 @@ model Template {
   @@map("templates")
 }
 
+model Execution {
+  id               String          @id @default(cuid())
+  agentId          String
+  input            Json
+  output           Json?
+  status           ExecutionStatus @default(PENDING)
+  executionTimeMs  Int?            // Execution time in milliseconds
+  memoryUsageMb    Float?          // Memory usage in MB
+  errorMessage     String?         @db.Text
+  clientIp         String?
+  userAgent        String?
+  createdAt        DateTime        @default(now())
+
+  // Relations
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@map("executions")
+}
+
+model ExecutionLog {
+  id        String    @id @default(cuid())
+  agentId   String
+  level     LogLevel  @default(INFO)
+  message   String    @db.Text
+  metadata  Json?     @default("{}")
+  createdAt DateTime  @default(now())
+
+  // Relations
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@map("execution_logs")
+}
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  name        String
+  keyHash     String    @unique // Hashed version of the API key
+  permissions String[]  @default(["agents:execute"])
+  expiresAt   DateTime?
+  lastUsed    DateTime?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  @@map("api_keys")
+}
+
 // Enums
 enum AgentStatus {
   DRAFT
@@ -148,4 +201,19 @@ enum Environment {
   DEVELOPMENT
   STAGING
   PRODUCTION
+}
+
+enum ExecutionStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  ERROR
+  TIMEOUT
+}
+
+enum LogLevel {
+  DEBUG
+  INFO
+  WARN
+  ERROR
 }

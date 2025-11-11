@@ -1,366 +1,143 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { 
-  Users, 
-  Zap, 
-  TrendingUp, 
-  Clock, 
-  Activity, 
-  Bot, 
-  Cloud, 
-  Shield, 
-  Server,
-  Cpu,
-  Database,
-  Rocket,
-  Plus,
-  FileText,
-  Settings
-} from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import AnimatedMetricCard from '@/components/AnimatedMetricCard';
+import { Activity, AlertCircle, Clock, RefreshCw, Zap } from 'lucide-react';
+
 import MetricsChart from '@/components/MetricsChart';
-import RealTimeActivityFeed from '@/components/RealTimeActivityFeed';
-import { QuickAction } from '@/components/ui/DashboardComponents';
-import { 
-  PageTransition, 
-  StaggerContainer, 
-  AnimatedWrapper,
-  staggerItem,
-  pageTransition
-} from '@/components/AnimatedWrapper';
-import { 
-  MetricCardSkeleton, 
-  ChartSkeleton,
-  LoadingWrapper 
-} from '@/components/SkeletonLoaders';
-import { 
-  generateRequestsData, 
-  generateAgentStatusData, 
-  updateMetrics,
-  generateActivityFeed,
-  type MetricData,
-  type ActivityItem 
-} from '@/lib/mockData';
+import { MetricCardSkeleton, ChartSkeleton } from '@/components/SkeletonLoaders';
+import { useDashboardData } from '@/lib/hooks/useDashboardData';
+
+function getTimeAgo(date: Date): string {
+  const seconds = Math.floor((new Date().getTime() - date.getTime()) / 1000);
+  
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
 
 export default function DashboardPage() {
-  // Loading states
-  const [isLoading, setIsLoading] = useState(true);
-  const [chartsLoading, setChartsLoading] = useState(true);
+  const { stats, loading, error, refresh } = useDashboardData();
+
+  if (loading && !stats) {
+    return (
+      <div className="max-w-[1200px] mx-auto p-8 space-y-8">
+        <header className="space-y-2">
+          <div className="h-6 w-48 bg-white/5 rounded animate-pulse" />
+        </header>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <MetricCardSkeleton key={index} />
+          ))}
+        </div>
+
+        <ChartSkeleton />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-96 space-y-4 text-center">
+        <AlertCircle className="w-12 h-12 text-red-400 mb-2" />
+        <h3 className="text-white text-lg font-semibold">Error Loading Dashboard</h3>
+        <p className="text-white/70">{error}</p>
+        <button
+          type="button"
+          onClick={() => void refresh()}
+          className="inline-flex items-center space-x-2 rounded-lg bg-gradient-to-r from-blue-500 to-cyan-400 hover:shadow-lg hover:shadow-blue-500/30 hover:scale-[1.02] px-4 py-2 text-white font-medium transition-all duration-200"
+        >
+          <RefreshCw className="h-4 w-4" />
+          <span>Retry</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (!stats) {
+    return null;
+  }
+
+  const now = new Date();
+  const timeString = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
   
-  // Real-time metrics state - using extended metric data
-  const [metrics, setMetrics] = useState({
-    activeAgents: 8,
-    requestsToday: 2456,
-    uptime: 99.9,
-    monthlyCost: 127,
-    totalRequests: 12845,
-    responseTime: 245,
-    successRate: 98.7,
-    errorRate: 1.3,
-    cpuUsage: 45.2,
-    memoryUsage: 67.8,
-    throughput: 156
-  });
-
-  const [previousMetrics, setPreviousMetrics] = useState(metrics);
-  
-  // Chart data state
-  const [requestsData, setRequestsData] = useState(generateRequestsData());
-  const [agentStatusData, setAgentStatusData] = useState(generateAgentStatusData());
-  const [activities, setActivities] = useState<ActivityItem[]>(generateActivityFeed());
-
-  // Simulate initial loading
-  useEffect(() => {
-    const loadingTimer = setTimeout(() => {
-      setIsLoading(false);
-    }, 1500);
-    
-    const chartsTimer = setTimeout(() => {
-      setChartsLoading(false);
-    }, 2000);
-
-    return () => {
-      clearTimeout(loadingTimer);
-      clearTimeout(chartsTimer);
-    };
-  }, []);
-
-  // Real-time updates
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setPreviousMetrics(metrics);
-      
-      // Update metrics with small random variations
-      setMetrics(prev => ({
-        ...prev,
-        totalRequests: prev.totalRequests + Math.floor(Math.random() * 10) + 1,
-        requestsToday: prev.requestsToday + Math.floor(Math.random() * 5),
-        activeAgents: Math.min(12, Math.max(6, prev.activeAgents + (Math.random() > 0.5 ? 1 : -1))),
-        responseTime: Math.max(200, prev.responseTime + (Math.random() - 0.5) * 20),
-        successRate: Math.max(95, Math.min(99.9, prev.successRate + (Math.random() - 0.5) * 0.5)),
-        errorRate: Math.max(0.1, Math.min(5, prev.errorRate + (Math.random() - 0.5) * 0.2)),
-        cpuUsage: Math.max(20, Math.min(80, prev.cpuUsage + (Math.random() - 0.5) * 10)),
-        memoryUsage: Math.max(40, Math.min(85, prev.memoryUsage + (Math.random() - 0.5) * 8)),
-        throughput: Math.max(100, prev.throughput + (Math.random() - 0.5) * 20),
-        uptime: Math.max(98, Math.min(100, prev.uptime + (Math.random() - 0.5) * 0.1)),
-        monthlyCost: Math.max(100, prev.monthlyCost + (Math.random() - 0.5) * 5)
-      }));
-      
-      setRequestsData(generateRequestsData());
-      setAgentStatusData(generateAgentStatusData());
-      
-      // Add new activity occasionally
-      if (Math.random() > 0.7) {
-        setActivities(prev => [generateActivityFeed()[0], ...prev.slice(0, 15)]);
-      }
-    }, 4000); // Update every 4 seconds
-
-    return () => clearInterval(interval);
-  }, [metrics]);
-
-  const quickActions = [
+  const metricCards = [
     {
-      icon: Rocket,
-      title: 'Deploy New Agent',
-      description: 'Launch a new AI agent in seconds',
-      onClick: () => console.log('Deploy agent'),
+      title: 'Active Agents',
+      value: stats.activeAgents,
+      icon: Zap,
     },
     {
-      icon: FileText,
-      title: 'Browse Templates',
-      description: 'Start from pre-built agent templates',
-      onClick: () => console.log('Browse templates'),
+      title: 'Executions Today',
+      value: stats.executionsToday,
+      icon: Activity,
     },
     {
-      icon: Plus,
-      title: 'Create Custom Agent',
-      description: 'Build an agent from scratch',
-      onClick: () => console.log('Create custom'),
-    },
-    {
-      icon: Settings,
-      title: 'Configure Settings',
-      description: 'Manage your account and preferences',
-      onClick: () => console.log('Settings'),
+      title: 'Uptime',
+      value: `${stats.uptimePercentage}%`,
+      icon: Clock,
     },
   ];
 
   return (
-    <PageTransition className="space-y-8">
-      {/* Welcome Section */}
-      <AnimatedWrapper
-        variant="fadeInUp"
-        delay={0.1}
-        className="space-y-2"
-      >
-        <h1 className="text-3xl font-bold text-gray-900">
-          Welcome back, John! 👋
-        </h1>
-        <p className="text-gray-600">
-          Real-time insights and monitoring for your AI agents.
-        </p>
-      </AnimatedWrapper>
+    <div className="max-w-[1200px] mx-auto p-8 space-y-12">
+      <header>
+        <p className="text-sm text-white/70">Welcome back • {timeString}</p>
+      </header>
 
-      {/* Real-time Metrics Grid */}
-      <LoadingWrapper
-        isLoading={isLoading}
-        skeleton={
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <MetricCardSkeleton key={i} />
-            ))}
-          </div>
-        }
-      >
-        <StaggerContainer 
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
-          staggerDelay={0.1}
-        >
-          <AnimatedWrapper variant="staggerItem">
-            <AnimatedMetricCard
-              title="Total Requests"
-              value={metrics.totalRequests}
-              previousValue={previousMetrics.totalRequests}
-              icon={Activity}
-              iconColor="bg-blue-500"
-              trend={metrics.totalRequests > previousMetrics.totalRequests ? 'up' : 'neutral'}
-              trendValue="+12.3%"
-            />
-          </AnimatedWrapper>
-          <AnimatedWrapper variant="staggerItem">
-            <AnimatedMetricCard
-              title="Active Agents"
-              value={metrics.activeAgents}
-              previousValue={previousMetrics.activeAgents}
-              icon={Bot}
-              iconColor="bg-green-500"
-              trend="up"
-              trendValue="+2"
-            />
-          </AnimatedWrapper>
-          <AnimatedWrapper variant="staggerItem">
-            <AnimatedMetricCard
-              title="Response Time"
-              value={metrics.responseTime}
-              previousValue={previousMetrics.responseTime}
-              suffix="ms"
-              icon={Clock}
-              iconColor="bg-orange-500"
-              trend={metrics.responseTime < previousMetrics.responseTime ? 'up' : 'down'}
-              trendValue="-15ms"
-            />
-          </AnimatedWrapper>
-          <AnimatedWrapper variant="staggerItem">
-            <AnimatedMetricCard
-              title="Success Rate"
-              value={metrics.successRate}
-              previousValue={previousMetrics.successRate}
-              suffix="%"
-              decimals={1}
-              icon={TrendingUp}
-              iconColor="bg-purple-500"
-              trend="up"
-              trendValue="+0.3%"
-              isPercentage
-            />
-          </AnimatedWrapper>
-        </StaggerContainer>
-      </LoadingWrapper>
-
-      {/* Secondary Metrics */}
-      <LoadingWrapper
-        isLoading={isLoading}
-        skeleton={
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <MetricCardSkeleton key={i} />
-            ))}
-          </div>
-        }
-      >
-        <StaggerContainer 
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
-          staggerDelay={0.1}
-        >
-          <AnimatedWrapper variant="staggerItem" delay={0.2}>
-            <AnimatedMetricCard
-              title="CPU Usage"
-              value={metrics.cpuUsage}
-              previousValue={previousMetrics.cpuUsage}
-              suffix="%"
-              decimals={1}
-              icon={Cpu}
-              iconColor="bg-red-500"
-              trend={metrics.cpuUsage > 80 ? 'down' : 'neutral'}
-              trendValue="Normal"
-              isPercentage
-            />
-          </AnimatedWrapper>
-          <AnimatedWrapper variant="staggerItem" delay={0.3}>
-            <AnimatedMetricCard
-              title="Memory Usage"
-              value={metrics.memoryUsage}
-              previousValue={previousMetrics.memoryUsage}
-              suffix="%"
-              decimals={1}
-              icon={Database}
-              iconColor="bg-indigo-500"
-              trend="neutral"
-              trendValue="Stable"
-              isPercentage
-            />
-          </AnimatedWrapper>
-          <AnimatedWrapper variant="staggerItem" delay={0.4}>
-            <AnimatedMetricCard
-              title="Throughput"
-              value={metrics.throughput}
-              previousValue={previousMetrics.throughput}
-              suffix="/min"
-              icon={Server}
-              iconColor="bg-teal-500"
-              trend="up"
-              trendValue="+8.2%"
-            />
-          </AnimatedWrapper>
-          <AnimatedWrapper variant="staggerItem" delay={0.5}>
-            <AnimatedMetricCard
-              title="Error Rate"
-              value={metrics.errorRate}
-              previousValue={previousMetrics.errorRate}
-              suffix="%"
-              decimals={1}
-              icon={Shield}
-              iconColor="bg-yellow-500"
-              trend={metrics.errorRate < previousMetrics.errorRate ? 'up' : 'down'}
-              trendValue="Low"
-              isPercentage
-            />
-          </AnimatedWrapper>
-        </StaggerContainer>
-      </LoadingWrapper>
-
-      {/* Charts and Activity Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Real-time Charts */}
-        <LoadingWrapper
-          isLoading={chartsLoading}
-          skeleton={
-            <div className="lg:col-span-2">
-              <ChartSkeleton />
+      <section className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        {metricCards.map(({ title, value, icon: Icon }) => (
+          <div 
+            key={title}
+            className="bg-white/[0.03] backdrop-blur-xl rounded-lg border border-white/10 p-6 hover:bg-white/[0.05] hover:border-white/20 transition-all duration-200"
+          >
+            <div className="flex items-start justify-between mb-4">
+              <Icon className="w-5 h-5 text-blue-400" />
             </div>
-          }
-        >
-          <AnimatedWrapper
-            variant="slideInRight" 
-            delay={0.6}
-            className="lg:col-span-2 space-y-6"
-          >
-            <MetricsChart
-              requestsData={requestsData}
-              agentStatusData={agentStatusData}
-            />
-          </AnimatedWrapper>
-        </LoadingWrapper>
+            <div className="text-5xl font-semibold text-white mb-2">{value}</div>
+            <div className="text-sm text-white/60 uppercase tracking-wide">
+              {title}
+            </div>
+          </div>
+        ))}
+      </section>
 
-        {/* Activity Feed */}
-        <AnimatedWrapper
-          variant="fadeInScale"
-          delay={0.8}
-        >
-          <RealTimeActivityFeed
-            activities={activities}
-            maxItems={8}
-          />
-        </AnimatedWrapper>
-      </div>
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <MetricsChart data={stats.executionTrends} />
+        </div>
 
-      {/* Quick Actions */}
-      <AnimatedWrapper
-        variant="fadeInUp"
-        delay={1.0}
-        className="bg-white rounded-xl border border-gray-200 shadow-sm"
-      >
-        <div className="px-6 py-4 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-900">Quick Actions</h2>
-          <p className="text-sm text-gray-500 mt-1">
-            Common tasks to manage your agents
-          </p>
+        <div className="bg-white/[0.03] backdrop-blur-xl rounded-lg border border-white/10">
+          <div className="border-b border-white/10 px-6 py-4">
+            <h2 className="text-base font-medium text-white">Recent Activity</h2>
+          </div>
+          <div className="max-h-96 overflow-y-auto p-6">
+            {stats.recentActivity.length === 0 ? (
+              <p className="text-sm text-white/60">No executions recorded yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {stats.recentActivity.map((activity) => {
+                  const timestamp = new Date(activity.timestamp);
+                  const timeAgo = getTimeAgo(timestamp);
+                  return (
+                    <div 
+                      key={activity.id} 
+                      className="py-2 px-3 hover:bg-white/5 rounded transition-colors duration-200 cursor-default"
+                    >
+                      <p className="text-sm text-white/70">
+                        {activity.agentName} executed • <span className="text-white/50">{timeAgo}</span>
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
-        <div className="p-6">
-          <StaggerContainer 
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"
-            staggerDelay={0.1}
-          >
-            {quickActions.map((action, index) => (
-              <AnimatedWrapper key={index} variant="staggerItem">
-                <QuickAction {...action} />
-              </AnimatedWrapper>
-            ))}
-          </StaggerContainer>
-        </div>
-      </AnimatedWrapper>
-    </PageTransition>
+      </section>
+    </div>
   );
 }

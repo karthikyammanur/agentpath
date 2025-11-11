@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import type { ChangeEvent, DragEvent, FC } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Upload,
@@ -14,23 +15,34 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-interface UploadedFile {
+type UploadStatus = 'uploading' | 'success' | 'error';
+
+export interface UploadedFile {
   file: File;
   id: string;
   type: 'python' | 'javascript' | 'typescript' | 'text' | 'other';
-  status: 'uploading' | 'success' | 'error';
+  status: UploadStatus;
   progress: number;
   error?: string;
 }
 
+export interface AgentUploadResult {
+  files: UploadedFile[];
+  code: string;
+  language: 'javascript' | 'python';
+  entryPoint: string;
+}
+
 interface AgentUploadProps {
   onFilesUploaded: (files: UploadedFile[]) => void;
+  onProcessed?: (result: AgentUploadResult) => void;
   maxFiles?: number;
   className?: string;
 }
 
-const AgentUpload: React.FC<AgentUploadProps> = ({
+const AgentUpload: FC<AgentUploadProps> = ({
   onFilesUploaded,
+  onProcessed,
   maxFiles = 10,
   className
 }) => {
@@ -39,15 +51,44 @@ const AgentUpload: React.FC<AgentUploadProps> = ({
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Handle callback when files are successfully uploaded
   useEffect(() => {
-    if (!isUploading && uploadedFiles.length > 0) {
-      const successfulFiles = uploadedFiles.filter(f => f.status === 'success');
-      if (successfulFiles.length > 0) {
-        onFilesUploaded(successfulFiles);
-      }
+    onFilesUploaded(uploadedFiles);
+  }, [uploadedFiles, onFilesUploaded]);
+
+  useEffect(() => {
+    if (isUploading || uploadedFiles.length === 0) {
+      return;
     }
-  }, [uploadedFiles, isUploading, onFilesUploaded]);
+
+    if (typeof onProcessed !== 'function') {
+      return;
+    }
+
+    const successfulFiles = uploadedFiles.filter((file: UploadedFile) => file.status === 'success');
+    if (successfulFiles.length === 0) {
+      return;
+    }
+
+    const readPrimaryFile = async () => {
+      try {
+        const primaryFile = successfulFiles[0].file;
+        const code = await primaryFile.text();
+        const language = detectLanguageFromFilename(primaryFile.name);
+        const entryPoint = detectEntryPoint(code, language);
+
+        onProcessed({
+          files: uploadedFiles,
+          code,
+          language,
+          entryPoint,
+        });
+      } catch (error) {
+        console.error('Failed to read uploaded file contents', error);
+      }
+    };
+
+    readPrimaryFile();
+  }, [uploadedFiles, isUploading, onProcessed]);
 
   const getFileType = (file: File): UploadedFile['type'] => {
     const extension = file.name.split('.').pop()?.toLowerCase();
@@ -81,32 +122,60 @@ const AgentUpload: React.FC<AgentUploadProps> = ({
     }
   };
 
-  const validateFile = (file: File): { valid: boolean; error?: string } => {
+  const detectLanguageFromFilename = (filename: string): 'javascript' | 'python' => {
+    const extension = filename.split('.').pop()?.toLowerCase();
+    return extension === 'py' ? 'python' : 'javascript';
+  };
+
+  const detectEntryPoint = (code: string, language: 'javascript' | 'python'): string => {
+    if (language === 'python') {
+      const mainMatch = code.match(/def\s+main\s*\(/);
+      if (mainMatch) return 'main';
+
+      const functionMatch = code.match(/def\s+(\w+)\s*\(/);
+      if (functionMatch) return functionMatch[1];
+
+      return 'main';
+    }
+
+    const moduleMatch = code.match(/module\.exports\s*=\s*\{\s*(\w+)/);
+    if (moduleMatch) return moduleMatch[1];
+
+    const defaultMatch = code.match(/export\s+default\s+function\s+(\w+)/);
+    if (defaultMatch) return defaultMatch[1];
+
+    const functionMatch = code.match(/function\s+(\w+)\s*\(/);
+    if (functionMatch) return functionMatch[1];
+
+    return 'main';
+  };
+
+  const validateFile = useCallback((file: File): { valid: boolean; error?: string } => {
     const allowedExtensions = ['py', 'js', 'ts', 'tsx', 'txt', 'md', 'json'];
     const maxSize = 10 * 1024 * 1024; // 10MB
-    
+
     const extension = file.name.split('.').pop()?.toLowerCase();
-    
+
     if (!extension || !allowedExtensions.includes(extension)) {
       return {
         valid: false,
         error: 'File type not supported. Please upload .py, .js, .ts, .txt, or .json files.'
       };
     }
-    
+
     if (file.size > maxSize) {
       return {
         valid: false,
         error: 'File size exceeds 10MB limit.'
       };
     }
-    
-    return { valid: true };
-  };
 
-  const simulateUpload = async (file: File, fileId: string): Promise<UploadedFile> => {
+    return { valid: true };
+  }, []);
+
+  const simulateUpload = useCallback(async (file: File, fileId: string): Promise<UploadedFile> => {
     const fileType = getFileType(file);
-    
+
     const uploadedFile: UploadedFile = {
       file,
       id: fileId,
@@ -115,31 +184,32 @@ const AgentUpload: React.FC<AgentUploadProps> = ({
       progress: 0
     };
 
-    // Simulate upload progress
     return new Promise((resolve) => {
-      const interval = setInterval(() => {
-        uploadedFile.progress += Math.random() * 30;
-        
+      const interval = window.setInterval(() => {
+        uploadedFile.progress = Math.min(uploadedFile.progress + Math.random() * 30, 100);
+
         if (uploadedFile.progress >= 100) {
           uploadedFile.progress = 100;
           uploadedFile.status = 'success';
-          clearInterval(interval);
-          resolve(uploadedFile);
+          window.clearInterval(interval);
+          resolve({ ...uploadedFile });
         }
-        
-        setUploadedFiles(prev => 
-          prev.map(f => f.id === fileId ? { ...uploadedFile } : f)
+
+        setUploadedFiles((prevFiles: UploadedFile[]) =>
+          prevFiles.map((existing: UploadedFile) =>
+            existing.id === fileId ? { ...uploadedFile } : existing
+          )
         );
       }, 200 + Math.random() * 300);
     });
-  };
+  }, []);
 
-  const processFiles = async (files: FileList) => {
+  const processFiles = useCallback(async (files: FileList) => {
     if (files.length === 0) return;
     
     setIsUploading(true);
     
-    const newFiles: UploadedFile[] = [];
+  const newFiles: UploadedFile[] = [];
     
     for (let i = 0; i < Math.min(files.length, maxFiles); i++) {
       const file = files[i];
@@ -148,7 +218,7 @@ const AgentUpload: React.FC<AgentUploadProps> = ({
       if (!validation.valid) {
         const errorFile: UploadedFile = {
           file,
-          id: Math.random().toString(36).substring(2),
+          id: crypto.randomUUID(),
           type: getFileType(file),
           status: 'error',
           progress: 0,
@@ -158,7 +228,7 @@ const AgentUpload: React.FC<AgentUploadProps> = ({
       } else {
         const uploadingFile: UploadedFile = {
           file,
-          id: Math.random().toString(36).substring(2),
+          id: crypto.randomUUID(),
           type: getFileType(file),
           status: 'uploading',
           progress: 0
@@ -167,59 +237,59 @@ const AgentUpload: React.FC<AgentUploadProps> = ({
       }
     }
     
-    setUploadedFiles(prev => [...prev, ...newFiles]);
+  setUploadedFiles((prevFiles: UploadedFile[]) => [...prevFiles, ...newFiles]);
     
     // Process valid files
     const validFiles = newFiles.filter(f => f.status === 'uploading');
-    const uploadPromises = validFiles.map(f => simulateUpload(f.file, f.id));
+  const uploadPromises = validFiles.map((file) => simulateUpload(file.file, file.id));
     
     try {
       const uploadResults = await Promise.all(uploadPromises);
+      setUploadedFiles((prevFiles: UploadedFile[]) =>
+        prevFiles.map((file: UploadedFile) => {
+          const result = uploadResults.find((item: UploadedFile) => item.id === file.id);
+          return result ?? file;
+        })
+      );
+
       setIsUploading(false);
-      
-      // Update the uploaded files with the results
-      setUploadedFiles(prev => {
-        const updated = prev.map(file => {
-          const result = uploadResults.find(r => r.id === file.id);
-          return result ? result : file;
-        });
-        return updated;
-      });
-      
+
     } catch (error) {
       console.error('Upload error:', error);
       setIsUploading(false);
     }
-  };
+  }, [maxFiles, simulateUpload, validateFile]);
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  const handleDrop = useCallback((e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragOver(false);
     
     if (e.dataTransfer.files) {
-      processFiles(e.dataTransfer.files);
+      void processFiles(e.dataTransfer.files);
     }
-  }, []);
+  }, [processFiles]);
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
+  const handleDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragOver(true);
   }, []);
 
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
+  const handleDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragOver(false);
   }, []);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
-      processFiles(e.target.files);
+      void processFiles(e.target.files);
     }
-  };
+  }, [processFiles]);
 
-  const removeFile = (fileId: string) => {
-    setUploadedFiles(prev => prev.filter(f => f.id !== fileId));
-  };
+  const removeFile = useCallback((fileId: string) => {
+    setUploadedFiles((prevFiles: UploadedFile[]) =>
+      prevFiles.filter((file) => file.id !== fileId)
+    );
+  }, []);
 
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return '0 B';
@@ -292,7 +362,7 @@ const AgentUpload: React.FC<AgentUploadProps> = ({
               Uploaded Files ({uploadedFiles.length})
             </h4>
             
-            {uploadedFiles.map((file) => {
+            {uploadedFiles.map((file: UploadedFile) => {
               const Icon = getFileIcon(file.type);
               
               return (

@@ -1,5 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { SessionProvider } from "@/components/providers/SessionProvider";
+import { ToastProvider } from "@/components/ToastProvider";
+import ConditionalNavbar from "@/components/ConditionalNavbar";
 import "./globals.css";
 
 // Configure Inter font
@@ -20,22 +25,20 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "AgentFlow - AI Agent Deployment Platform",
+    default: "AgentFlow - Deploy AI Agents",
     template: "%s | AgentFlow",
   },
-  description: "Deploy, manage, and scale AI agents with ease. AgentFlow provides enterprise-grade infrastructure for AI agent deployment and orchestration.",
+  description: "A platform for deploying and managing AI agents. Built by Karthik Yammanur.",
   keywords: [
     "AI agents",
-    "deployment platform",
+    "deployment",
     "artificial intelligence",
     "automation",
-    "enterprise AI",
-    "agent orchestration",
-    "AI infrastructure",
+    "agent platform",
   ],
-  authors: [{ name: "AgentFlow Team" }],
-  creator: "AgentFlow",
-  publisher: "AgentFlow",
+  authors: [{ name: "Karthik Yammanur" }],
+  creator: "Karthik Yammanur",
+  publisher: "Karthik Yammanur",
   metadataBase: new URL("https://agentflow.ai"),
   alternates: {
     canonical: "/",
@@ -44,8 +47,8 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: "https://agentflow.ai",
-    title: "AgentFlow - AI Agent Deployment Platform",
-    description: "Deploy, manage, and scale AI agents with ease. Enterprise-grade infrastructure for AI agent deployment.",
+    title: "AgentFlow - Deploy AI Agents",
+    description: "A platform for deploying and managing AI agents. Built by Karthik Yammanur.",
     siteName: "AgentFlow",
     images: [
       {
@@ -58,8 +61,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "AgentFlow - AI Agent Deployment Platform",
-    description: "Deploy, manage, and scale AI agents with ease. Enterprise-grade infrastructure for AI agent deployment.",
+    title: "AgentFlow - Deploy AI Agents",
+    description: "A platform for deploying and managing AI agents. Built by Karthik Yammanur.",
     images: ["/og-image.jpg"],
   },
   robots: {
@@ -100,11 +103,13 @@ export const viewport: Viewport = {
   userScalable: true,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const session = await getServerSession(authOptions);
+  
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -114,11 +119,16 @@ export default function RootLayout({
         className={`${inter.variable} ${jetbrainsMono.variable} font-sans antialiased bg-background text-foreground`}
         suppressHydrationWarning
       >
-        <div className="relative min-h-screen flex flex-col">
-          <div className="flex-1">
-            {children}
-          </div>
-        </div>
+        <SessionProvider session={session}>
+          <ToastProvider>
+            <div className="relative min-h-screen flex flex-col">
+              <ConditionalNavbar />
+              <div className="flex-1">
+                {children}
+              </div>
+            </div>
+          </ToastProvider>
+        </SessionProvider>
       </body>
     </html>
   );

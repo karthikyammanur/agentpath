@@ -1,189 +1,101 @@
-import { NextRequest } from "next/se    // Check if the agent belongs to the authenticated user
-    if (agent.user_id !== session.user.id) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Forbidden")), 
-        { status: 403 }
-      )
-    }
+import { AgentStatus } from '@prisma/client';
+import { NextRequest, NextResponse } from 'next/server';
 
-    return new Response(
-      JSON.stringify(createSuccessResponse(agent)), 
-      { status: 200 }
-    )
-  } catch (error) {
-    console.error(`GET /api/agents/${id} error:`, error){ getServerSession } from "next-auth"
-import { z } from "zod"
-import { authOptions } from "@/lib/auth"
-import { AgentService } from "@/lib/supabase"
-import { UpdateAgentSchema, createSuccessResponse, createErrorResponse } from "@/lib/api"
+import { prisma } from '@/lib/prisma';
 
-interface RouteParams {
-  params: Promise<{ id: string }>
-}
+type RouteParams = { params: Promise<{ id: string }> };
 
-// GET /api/agents/[id] - Get a specific agent
-export async function GET(
-  request: NextRequest,
-  { params }: RouteParams
-) {
+export async function GET(_request: NextRequest, { params }: RouteParams) {
   try {
-    const session = await getServerSession(authOptions)
-    const { id } = await params
-    
-    if (!session?.user?.email) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Unauthorized")), 
-        { status: 401 }
-      )
-    }
+    const { id } = await params;
 
-    const agent = await AgentService.getAgentById(id)
+    const agent = await prisma.agent.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            executions: true,
+            executionLogs: true,
+          },
+        },
+      },
+    });
 
     if (!agent) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Agent not found")), 
+      return NextResponse.json(
+        { success: false, error: 'Agent not found' },
         { status: 404 }
-      )
+      );
     }
 
-    // Check if the agent belongs to the authenticated user
-    if (agent.userId !== session.user.id) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Forbidden")), 
-        { status: 403 }
-      )
-    }
+    const { _count, ...agentData } = agent;
 
-    return new Response(
-      JSON.stringify(createSuccessResponse(agent)), 
-      { status: 200 }
-    )
+    return NextResponse.json({
+      success: true,
+      data: {
+        ...agentData,
+        totalExecutions: _count.executions,
+        totalLogs: _count.executionLogs,
+      },
+    });
   } catch (error) {
-    console.error(`GET /api/agents/${params.id} error:`, error)
-    return new Response(
-      JSON.stringify(createErrorResponse("Internal server error")), 
+    console.error('Get agent error:', error);
+    return NextResponse.json(
+      { success: false, error: 'Failed to fetch agent' },
       { status: 500 }
-    )
+    );
   }
 }
 
-// PUT /api/agents/[id] - Update a specific agent
-export async function PUT(
-  request: NextRequest,
-  { params }: RouteParams
-) {
+export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const session = await getServerSession(authOptions)
-    const { id } = await params
-    
-    if (!session?.user?.email) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Unauthorized")), 
-        { status: 401 }
-      )
-    }
+    const body = await request.json();
+    const status = body?.status as AgentStatus | undefined;
 
-    const agent = await AgentService.getAgentById(id)
-
-    if (!agent) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Agent not found")), 
-        { status: 404 }
-      )
-    }
-
-    // Check if the agent belongs to the authenticated user
-    if (agent.userId !== session.user.id) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Forbidden")), 
-        { status: 403 }
-      )
-    }
-
-    const body = await request.json()
-    const validatedData = UpdateAgentSchema.parse(body)
-
-    // If updating the name, check for conflicts
-    if (validatedData.name && validatedData.name !== agent.name) {
-      const existingAgent = await AgentService.getAgentByName(
-        session.user.id!,
-        validatedData.name
-      )
-
-      if (existingAgent) {
-        return new Response(
-          JSON.stringify(createErrorResponse("An agent with this name already exists")), 
-          { status: 409 }
-        )
-      }
-    }
-
-    const updatedAgent = await AgentService.updateAgent(id, validatedData)
-
-    return new Response(
-      JSON.stringify(createSuccessResponse(updatedAgent)), 
-      { status: 200 }
-    )
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return new Response(
-        JSON.stringify(createErrorResponse(`Validation error: ${error.issues.map(e => e.message).join(', ')}`)), 
+    if (status !== AgentStatus.RUNNING && status !== AgentStatus.STOPPED) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid status' },
         { status: 400 }
-      )
+      );
     }
 
-    console.error(`PUT /api/agents/${id} error:`, error)
-    return new Response(
-      JSON.stringify(createErrorResponse("Internal server error")), 
+    const { id } = await params;
+
+    const agent = await prisma.agent.update({
+      where: { id },
+      data: { status },
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: agent,
+    });
+  } catch (error) {
+    console.error('Update agent error:', error);
+    return NextResponse.json(
+      { success: false, error: 'Failed to update agent' },
       { status: 500 }
-    )
+    );
   }
 }
 
-// DELETE /api/agents/[id] - Delete a specific agent
-export async function DELETE(
-  request: NextRequest,
-  { params }: RouteParams
-) {
+export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
-    const session = await getServerSession(authOptions)
-    const { id } = await params
-    
-    if (!session?.user?.email) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Unauthorized")), 
-        { status: 401 }
-      )
-    }
+    const { id } = await params;
 
-    const agent = await AgentService.getAgentById(id)
+    await prisma.agent.delete({
+      where: { id },
+    });
 
-    if (!agent) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Agent not found")), 
-        { status: 404 }
-      )
-    }
-
-    // Check if the agent belongs to the authenticated user
-    if (agent.user_id !== session.user.id) {
-      return new Response(
-        JSON.stringify(createErrorResponse("Forbidden")), 
-        { status: 403 }
-      )
-    }
-
-    await AgentService.deleteAgent(id)
-
-    return new Response(
-      JSON.stringify(createSuccessResponse({ message: "Agent deleted successfully" })), 
-      { status: 200 }
-    )
+    return NextResponse.json({
+      success: true,
+      message: 'Agent deleted successfully',
+    });
   } catch (error) {
-    console.error(`DELETE /api/agents/${id} error:`, error)
-    return new Response(
-      JSON.stringify(createErrorResponse("Internal server error")), 
+    console.error('Delete agent error:', error);
+    return NextResponse.json(
+      { success: false, error: 'Failed to delete agent' },
       { status: 500 }
-    )
+    );
   }
 }

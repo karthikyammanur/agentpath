@@ -1,445 +1,317 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Search,
-  Filter,
-  RefreshCw,
-  Plus,
-  MoreHorizontal,
   Activity,
-  Server,
-  TrendingUp,
-  Clock,
-  Users,
-  AlertTriangle,
-  CheckCircle2,
-  XCircle,
-  Pause,
-  Play
+  Bot,
+  Copy,
+  ExternalLink,
+  Play,
+  Plus,
+  RefreshCw,
+  Square,
+  Trash2,
+  Zap,
 } from 'lucide-react';
-import { AgentCard } from '@/components/AgentCard';
-import { AgentDetailsModal } from '@/components/AgentDetailsModal';
-import { 
-  PageTransition, 
-  StaggerContainer, 
-  AnimatedWrapper,
-  AnimatedCard,
-  AnimatedButton,
-  AnimatedStatus
-} from '@/components/AnimatedWrapper';
-import { 
-  AgentCardSkeleton, 
-  GridSkeleton,
-  LoadingWrapper,
-  MetricCardSkeleton 
-} from '@/components/SkeletonLoaders';
-import {
-  agents,
-  Agent,
-  AgentStatus,
-  getAgentsByStatus,
-  searchAgents,
-  getRunningAgents,
-  getTotalRequests,
-  getAverageUptime
-} from '@/lib/agentData';
 
-type FilterStatus = 'all' | AgentStatus;
+import {
+  deleteAgent,
+  listAgents,
+  updateAgentStatus,
+  type AgentSummary,
+} from '@/lib/api/agents';
+import { toast } from '@/lib/toast';
+
+interface AgentWithProcessing extends AgentSummary {
+  isProcessing?: boolean;
+}
+
+function formatDate(value: string) {
+  try {
+    return new Date(value).toLocaleString();
+  } catch (error) {
+    return value;
+  }
+}
 
 export default function AgentsPage() {
-  // Loading states
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSearching, setIsSearching] = useState(false);
-  
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
-  const [selectedAgent, setSelectedAgent] = useState<Agent | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [agents, setAgents] = useState<AgentWithProcessing[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Simulate loading on mount
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 1000);
-    
-    return () => clearTimeout(timer);
+  const fetchAgents = useCallback(async () => {
+    try {
+      setError(null);
+      const data = await listAgents();
+      setAgents(data);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to fetch agents';
+      setError(message);
+      toast.error(message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
-  // Simulate search loading
   useEffect(() => {
-    if (searchQuery.trim()) {
-      setIsSearching(true);
-      const timer = setTimeout(() => {
-        setIsSearching(false);
-      }, 200);
-      
-      return () => clearTimeout(timer);
+    fetchAgents().catch((err) => {
+      console.error('Initial agent fetch failed:', err);
+    });
+  }, [fetchAgents]);
+
+  const runningAgents = useMemo(
+    () => agents.filter((agent) => agent.status === 'RUNNING').length,
+    [agents]
+  );
+
+  const stoppedAgents = useMemo(
+    () => agents.filter((agent) => agent.status === 'STOPPED').length,
+    [agents]
+  );
+
+  const deletingOrUpdating = useMemo(
+    () => agents.some((agent) => agent.isProcessing),
+    [agents]
+  );
+
+  const handleDelete = async (agentId: string) => {
+    const proceed = typeof window === 'undefined' || window.confirm('Delete this agent permanently?');
+
+    if (!proceed) {
+      return;
     }
-  }, [searchQuery]);
 
-  // Filter and search agents
-  const filteredAgents = useMemo(() => {
-    let filtered = agents;
+    try {
+      setAgents((prev) =>
+        prev.map((agent) =>
+          agent.id === agentId ? { ...agent, isProcessing: true } : agent
+        )
+      );
 
-    // Apply search filter
-    if (searchQuery.trim()) {
-      filtered = searchAgents(searchQuery.trim());
-    }
-
-    // Apply status filter
-    if (filterStatus !== 'all') {
-      filtered = filtered.filter(agent => agent.status === filterStatus);
-    }
-
-    return filtered;
-  }, [searchQuery, filterStatus]);
-
-  // Calculate stats
-  const runningAgents = getRunningAgents();
-  const totalRequests = getTotalRequests();
-  const averageUptime = getAverageUptime();
-  const errorAgents = agents.filter(agent => agent.status === 'error');
-
-  const handleViewDetails = (agent: Agent) => {
-    setSelectedAgent(agent);
-    setIsModalOpen(true);
-  };
-
-  const handleViewLogs = (agent: Agent) => {
-    setSelectedAgent(agent);
-    setIsModalOpen(true);
-    // Could set a specific tab here if needed
-  };
-
-  const handleRestart = (agent: Agent) => {
-    console.log('Restarting agent:', agent.name);
-    // In a real app, this would make an API call
-    alert(`Restarting "${agent.displayName}"...\n\nThis would trigger the restart process.`);
-  };
-
-  const handleStop = (agent: Agent) => {
-    console.log('Stopping agent:', agent.name);
-    alert(`Stopping "${agent.displayName}"...\n\nThis would gracefully stop the agent.`);
-  };
-
-  const handleDelete = (agent: Agent) => {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete "${agent.displayName}"?\n\nThis action cannot be undone.`
-    );
-    if (confirmed) {
-      console.log('Deleting agent:', agent.name);
-      alert(`"${agent.displayName}" would be deleted from the system.`);
+      await deleteAgent(agentId);
+      toast.success('Agent deleted successfully');
+      await fetchAgents();
+    } catch (err) {
+      console.error('Failed to delete agent:', err);
+      toast.error('Failed to delete agent');
+      setAgents((prev) =>
+        prev.map((agent) =>
+          agent.id === agentId ? { ...agent, isProcessing: false } : agent
+        )
+      );
     }
   };
 
-  const handleConfigure = (agent: Agent) => {
-    console.log('Configuring agent:', agent.name);
-    alert(`Opening configuration for "${agent.displayName}"...\n\nThis would open the agent configuration panel.`);
+  const handleToggleStatus = async (agentId: string, currentStatus: AgentSummary['status']) => {
+    const nextStatus = currentStatus === 'RUNNING' ? 'STOPPED' : 'RUNNING';
+
+    try {
+      setAgents((prev) =>
+        prev.map((agent) =>
+          agent.id === agentId ? { ...agent, isProcessing: true } : agent
+        )
+      );
+
+      await updateAgentStatus(agentId, nextStatus);
+      toast.success(`Agent ${nextStatus === 'RUNNING' ? 'started' : 'stopped'}`);
+      await fetchAgents();
+    } catch (err) {
+      console.error('Failed to update agent status:', err);
+      toast.error('Failed to update agent status');
+      setAgents((prev) =>
+        prev.map((agent) =>
+          agent.id === agentId ? { ...agent, isProcessing: false } : agent
+        )
+      );
+    }
   };
 
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setIsRefreshing(false);
+  const copyUrl = async (url: string | null) => {
+    if (!url) {
+      toast.error('This agent does not have a deployment URL yet');
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('URL copied to clipboard');
+    } catch (err) {
+      console.error('Clipboard error:', err);
+      toast.error('Failed to copy URL');
+    }
   };
 
-  const handleBulkAction = (action: string) => {
-    console.log('Bulk action:', action);
-    alert(`Bulk action "${action}" would be applied to selected agents.`);
+  const refresh = async () => {
+    setRefreshing(true);
+    await fetchAgents();
   };
 
-  const statusOptions = [
-    { value: 'all', label: 'All Agents', count: agents.length },
-    { value: 'running', label: 'Running', count: agents.filter(a => a.status === 'running').length },
-    { value: 'stopped', label: 'Stopped', count: agents.filter(a => a.status === 'stopped').length },
-    { value: 'error', label: 'Error', count: agents.filter(a => a.status === 'error').length },
-    { value: 'starting', label: 'Starting', count: agents.filter(a => a.status === 'starting').length },
-  ];
-
-  return (
-    <PageTransition className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200">
-        <div className="px-6 py-8">
-          <AnimatedWrapper 
-            variant="fadeInUp" 
-            className="flex items-center justify-between mb-6"
-          >
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900">Agents</h1>
-              <p className="text-gray-600 mt-1">
-                Manage and monitor your deployed AI agents
-              </p>
-            </div>
-            <div className="flex items-center space-x-3">
-              <AnimatedButton
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors flex items-center space-x-2"
-              >
-                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </AnimatedButton>
-              <AnimatedButton className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2">
-                <Plus className="w-4 h-4" />
-                <span>Deploy Agent</span>
-              </AnimatedButton>
-            </div>
-          </AnimatedWrapper>
-
-          {/* Stats Cards */}
-          <LoadingWrapper
-            isLoading={isLoading}
-            skeleton={
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <MetricCardSkeleton key={i} />
-                ))}
-              </div>
-            }
-          >
-            <StaggerContainer 
-              className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6"
-              staggerDelay={0.1}
-            >
-              <AnimatedWrapper variant="staggerItem">
-                <AnimatedCard className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg p-6 border border-blue-100">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-blue-700 text-sm font-medium">Total Agents</p>
-                      <p className="text-3xl font-bold text-blue-900">{agents.length}</p>
-                      <p className="text-blue-600 text-sm mt-1">
-                        {runningAgents.length} running
-                      </p>
-                    </div>
-                    <div className="p-3 bg-blue-600 rounded-lg">
-                      <Server className="w-6 h-6 text-white" />
-                    </div>
-                  </div>
-                </AnimatedCard>
-              </AnimatedWrapper>
-
-              <AnimatedWrapper variant="staggerItem">
-                <AnimatedCard className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-lg p-6 border border-green-100">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-green-700 text-sm font-medium">Running</p>
-                      <AnimatedStatus status={runningAgents.length.toString()}>
-                        <p className="text-3xl font-bold text-green-900">{runningAgents.length}</p>
-                      </AnimatedStatus>
-                      <p className="text-green-600 text-sm mt-1">
-                        {averageUptime.toFixed(1)}% avg uptime
-                      </p>
-                    </div>
-                    <div className="p-3 bg-green-600 rounded-lg">
-                      <CheckCircle2 className="w-6 h-6 text-white" />
-                    </div>
-                  </div>
-                </AnimatedCard>
-              </AnimatedWrapper>
-
-              <AnimatedWrapper variant="staggerItem">
-                <AnimatedCard className="bg-gradient-to-br from-purple-50 to-violet-50 rounded-lg p-6 border border-purple-100">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-purple-700 text-sm font-medium">Requests Today</p>
-                      <p className="text-3xl font-bold text-purple-900">
-                        {totalRequests.toLocaleString()}
-                      </p>
-                      <p className="text-purple-600 text-sm mt-1">
-                        Across all agents
-                      </p>
-                    </div>
-                    <div className="p-3 bg-purple-600 rounded-lg">
-                      <Activity className="w-6 h-6 text-white" />
-                    </div>
-                  </div>
-                </AnimatedCard>
-              </AnimatedWrapper>
-
-              <AnimatedWrapper variant="staggerItem">
-                <AnimatedCard className="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-lg p-6 border border-yellow-100">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-yellow-700 text-sm font-medium">Issues</p>
-                      <AnimatedStatus status={errorAgents.length.toString()}>
-                        <p className="text-3xl font-bold text-yellow-900">{errorAgents.length}</p>
-                      </AnimatedStatus>
-                      <p className="text-yellow-600 text-sm mt-1">
-                        {errorAgents.length > 0 ? 'Need attention' : 'All healthy'}
-                      </p>
-                    </div>
-                    <div className="p-3 bg-yellow-600 rounded-lg">
-                      <AlertTriangle className="w-6 h-6 text-white" />
-                    </div>
-                  </div>
-                </AnimatedCard>
-              </AnimatedWrapper>
-            </StaggerContainer>
-          </LoadingWrapper>
-
-          {/* Search and Filters */}
-          <AnimatedWrapper 
-            variant="fadeInScale" 
-            delay={0.4}
-            className="bg-white rounded-lg border border-gray-200 p-4"
-          >
-            <div className="flex flex-col lg:flex-row gap-4">
-              {/* Search */}
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                <input
-                  type="text"
-                  placeholder="Search agents..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                />
-              </div>
-
-              {/* Status Filter */}
-              <div className="flex space-x-2">
-                {statusOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    onClick={() => setFilterStatus(option.value as FilterStatus)}
-                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 ${
-                      filterStatus === option.value
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    <span>{option.label}</span>
-                    <span className={`px-1.5 py-0.5 rounded-full text-xs ${
-                      filterStatus === option.value
-                        ? 'bg-blue-500 text-white'
-                        : 'bg-gray-200 text-gray-600'
-                    }`}>
-                      {option.count}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Quick Actions */}
-            {filteredAgents.length > 0 && (
-              <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
-                <div className="text-sm text-gray-500">
-                  Showing {filteredAgents.length} of {agents.length} agents
-                </div>
-                <div className="flex items-center space-x-2">
-                  <span className="text-sm text-gray-500">Quick actions:</span>
-                  <button
-                    onClick={() => handleBulkAction('start-all')}
-                    className="px-3 py-1 bg-green-100 text-green-700 text-sm rounded hover:bg-green-200 transition-colors flex items-center space-x-1"
-                  >
-                    <Play className="w-3 h-3" />
-                    <span>Start All</span>
-                  </button>
-                  <button
-                    onClick={() => handleBulkAction('stop-all')}
-                    className="px-3 py-1 bg-yellow-100 text-yellow-700 text-sm rounded hover:bg-yellow-200 transition-colors flex items-center space-x-1"
-                  >
-                    <Pause className="w-3 h-3" />
-                    <span>Stop All</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </AnimatedWrapper>
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <div className="h-8 w-48 rounded bg-white/5 animate-pulse" />
+            <div className="h-4 w-64 rounded bg-white/5 animate-pulse" />
+          </div>
+          <div className="h-10 w-40 rounded bg-white/5 animate-pulse" />
+        </div>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="h-32 rounded-xl bg-white/[0.03] backdrop-blur-xl border border-white/10 animate-pulse" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div key={index} className="h-48 animate-pulse rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/10" />
+          ))}
         </div>
       </div>
+    );
+  }
 
-      {/* Agents Grid */}
-      <div className="p-6">
-        <LoadingWrapper
-          isLoading={isLoading || isSearching}
-          skeleton={
-            <GridSkeleton
-              columns={3}
-              rows={2}
-              CardComponent={AgentCardSkeleton}
-            />
-          }
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center space-y-4 py-20 text-center">
+        <p className="text-lg text-red-400">{error}</p>
+        <button
+          type="button"
+          onClick={refresh}
+          className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-blue-500 to-cyan-400 hover:from-blue-600 hover:to-cyan-500 px-4 py-2 text-white shadow-lg shadow-blue-500/20 hover:shadow-xl hover:shadow-blue-500/30 transition-all duration-200"
         >
-          {filteredAgents.length > 0 ? (
-            <StaggerContainer 
-              className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6"
-              staggerDelay={0.08}
-            >
-              <AnimatePresence mode="popLayout">
-                {filteredAgents.map((agent, index) => (
-                  <AnimatedWrapper
-                    key={agent.id}
-                    variant="staggerItem"
-                  >
-                    <AgentCard
-                      agent={agent}
-                      onViewDetails={handleViewDetails}
-                      onViewLogs={handleViewLogs}
-                      onRestart={handleRestart}
-                      onStop={handleStop}
-                      onDelete={handleDelete}
-                    />
-                  </AnimatedWrapper>
-                ))}
-              </AnimatePresence>
-            </StaggerContainer>
-          ) : (
-            <AnimatedWrapper
-              variant="fadeInUp"
-              className="text-center py-12"
-            >
-              <div className="text-gray-400 mb-4">
-                <Server className="w-16 h-16 mx-auto" />
-              </div>
-              <h3 className="text-xl font-semibold text-gray-900 mb-2">
-                {searchQuery || filterStatus !== 'all' ? 'No agents found' : 'No agents deployed'}
-              </h3>
-              <p className="text-gray-600 mb-6 max-w-sm mx-auto">
-                {searchQuery || filterStatus !== 'all'
-                  ? 'Try adjusting your search criteria or filters to find what you\'re looking for.'
-                  : 'Get started by deploying your first AI agent from our template gallery.'
-                }
-              </p>
-              {(!searchQuery && filterStatus === 'all') ? (
-                <AnimatedButton className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2 mx-auto">
-                  <Plus className="w-4 h-4" />
-                  <span>Deploy Your First Agent</span>
-                </AnimatedButton>
-              ) : (
-                <AnimatedButton
-                  onClick={() => {
-                    setSearchQuery('');
-                    setFilterStatus('all');
-                  }}
-                  className="px-6 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
-                >
-                  Clear Filters
-                </AnimatedButton>
-              )}
-            </AnimatedWrapper>
-          )}
-        </LoadingWrapper>
+          <RefreshCw className="h-4 w-4" />
+          Retry
+        </button>
       </div>
+    );
+  }
 
-      {/* Agent Details Modal */}
-      <AgentDetailsModal
-        agent={selectedAgent}
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setSelectedAgent(null);
-        }}
-        onRestart={handleRestart}
-        onStop={handleStop}
-        onConfigure={handleConfigure}
-      />
-    </PageTransition>
+  if (agents.length === 0) {
+    return (
+      <div className="max-w-[1200px] mx-auto p-8">
+        <header className="flex items-center justify-between mb-8">
+          <h1 className="text-2xl font-semibold text-white" style={{ letterSpacing: '-0.02em' }}>
+            Agents (0)
+          </h1>
+          <Link
+            href="/dashboard/deploy"
+            className="inline-flex items-center gap-2 rounded-md bg-gradient-to-r from-blue-500 to-cyan-400 hover:from-blue-600 hover:to-cyan-500 px-4 py-2 text-sm font-medium text-white shadow-lg shadow-blue-500/20 hover:shadow-xl hover:shadow-blue-500/30 transition-all duration-200"
+          >
+            <Plus className="h-4 w-4" />
+            Deploy
+          </Link>
+        </header>
+        
+        <div className="py-20 text-center space-y-4">
+          <Bot className="w-16 h-16 text-white/20 mx-auto" />
+          <h3 className="text-white text-lg font-semibold">No agents deployed yet</h3>
+          <p className="text-white/60">
+            Get started by deploying your first agent.
+          </p>
+          <Link href="/dashboard/deploy" className="inline-block text-blue-400 hover:text-blue-300 transition-colors duration-150">
+            Deploy your first agent →
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-[1200px] mx-auto p-8 space-y-8">
+      <header className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold text-white" style={{ letterSpacing: '-0.02em' }}>
+          Agents ({agents.length})
+        </h1>
+        <Link
+          href="/dashboard/deploy"
+          className="inline-flex items-center gap-2 rounded-md bg-gradient-to-r from-blue-500 to-cyan-400 hover:from-blue-600 hover:to-cyan-500 px-4 py-2 text-sm font-medium text-white shadow-lg shadow-blue-500/20 hover:shadow-xl hover:shadow-blue-500/30 transition-all duration-200"
+        >
+          <Plus className="h-4 w-4" />
+          Deploy
+        </Link>
+      </header>
+
+      <section className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        {agents.map((agent) => {
+          const isRunning = agent.status === 'RUNNING';
+          const hasUrl = Boolean(agent.deploymentUrl);
+          const createdDate = new Date(agent.createdAt);
+          const daysAgo = Math.floor((Date.now() - createdDate.getTime()) / (1000 * 60 * 60 * 24));
+          const timeDisplay = daysAgo === 0 ? 'today' : `${daysAgo}d ago`;
+
+          return (
+            <div
+              key={agent.id}
+              className="flex flex-col bg-white/[0.03] backdrop-blur-xl rounded-xl border border-white/10 hover:bg-white/[0.05] hover:border-white/20 p-6 transition-all duration-200"
+            >
+              {/* Status dot and header */}
+              <div className="flex items-start justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-green-500' : 'bg-gray-400'}`} />
+                  <h3 className="text-lg font-medium text-white">{agent.name}</h3>
+                </div>
+              </div>
+
+              {/* Description */}
+              <p className="text-sm text-white/60 mb-4 line-clamp-2 min-h-[40px]">
+                {agent.description ?? 'No description provided.'}
+              </p>
+
+              {/* Metrics row */}
+              <div className="text-xs text-white/40 mb-4 font-mono">
+                {agent.executionCount} runs • {agent.runtime || 'Node'} • {timeDisplay}
+              </div>
+
+              {/* URL */}
+              <div className="mb-4 pb-4 border-t border-white/10 pt-4">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs text-white/40">URL</span>
+                  <button
+                    type="button"
+                    onClick={() => copyUrl(agent.deploymentUrl)}
+                    className="text-white/60 hover:text-white transition-colors duration-200"
+                    disabled={!hasUrl}
+                  >
+                    <Copy className="h-3 w-3" />
+                  </button>
+                </div>
+                <p className="text-xs font-mono text-white/60 truncate">
+                  {hasUrl ? agent.deploymentUrl : 'Not deployed'}
+                </p>
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center gap-4 text-sm">
+                <button
+                  type="button"
+                  onClick={() => handleToggleStatus(agent.id, agent.status)}
+                  disabled={agent.isProcessing}
+                  className="text-blue-400 hover:text-blue-300 hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isRunning ? 'Stop' : 'Start'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(agent.id)}
+                  disabled={agent.isProcessing}
+                  className="text-red-400 hover:text-red-300 hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Delete
+                </button>
+                <Link
+                  href={`/dashboard/agents/${agent.id}`}
+                  className="text-white/60 hover:text-white transition-colors duration-200 ml-auto"
+                >
+                  View
+                </Link>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+    </div>
   );
 }

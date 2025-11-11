@@ -12,9 +12,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { 
-  AnimatedButton,
-  fadeInUp,
-  slideInRight
+  fadeIn
 } from './AnimatedWrapper';
 
 interface Message {
@@ -28,9 +26,10 @@ interface Message {
 
 interface ChatInterfaceProps {
   className?: string;
+  triggerPrompt?: string | null;
 }
 
-const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
+const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '', triggerPrompt = null }) => {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
@@ -47,16 +46,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  // Auto-scroll to bottom when new messages are added
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
-
-  // Focus input on component mount
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
 
   const sendMessage = async () => {
     if (!inputValue.trim() || isLoading) return;
@@ -130,6 +119,28 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
     }
   };
 
+  // Auto-scroll to bottom when new messages are added
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  // Focus input on component mount
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  // Handle external prompt trigger
+  useEffect(() => {
+    if (triggerPrompt && triggerPrompt.trim()) {
+      setInputValue(triggerPrompt);
+      // Auto-send after a brief delay to allow the user to see it
+      setTimeout(() => {
+        sendMessage();
+      }, 300);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [triggerPrompt]);
+
   const copyMessage = async (messageId: string, content: string) => {
     try {
       await navigator.clipboard.writeText(content);
@@ -158,7 +169,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
   const getSourceBadge = (source?: string, warning?: string) => {
     if (warning || !source) {
       return (
-        <div className="flex items-center space-x-1 text-xs text-red-600">
+        <div className="flex items-center space-x-1 text-xs text-red-400">
           <AlertCircle className="w-3 h-3" />
           <span>Error</span>
         </div>
@@ -167,7 +178,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
 
     if (source === 'gemini') {
       return (
-        <div className="flex items-center space-x-1 text-xs text-green-600">
+        <div className="flex items-center space-x-1 text-xs text-green-400">
           <CheckCircle className="w-3 h-3" />
           <span>Gemini AI</span>
         </div>
@@ -175,7 +186,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
     }
 
     return (
-      <div className="flex items-center space-x-1 text-xs text-gray-500">
+      <div className="flex items-center space-x-1 text-xs text-white/40">
         <Bot className="w-3 h-3" />
         <span>Assistant</span>
       </div>
@@ -183,13 +194,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
   };
 
   return (
-    <div className={`flex flex-col h-full bg-white rounded-lg border border-gray-200 shadow-sm ${className}`}>
+    <div className={`flex flex-col h-full bg-black/40 backdrop-blur-sm rounded-lg border border-white/10 shadow-sm ${className}`}>
       {/* Enhanced Chat Header */}
       <motion.div 
         initial={{ y: -20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.4 }}
-        className="flex items-center justify-between p-4 border-b border-gray-200 bg-gradient-to-r from-white to-gray-50"
+        className="flex items-center justify-between p-4 border-b border-white/10 bg-white/5 backdrop-blur-sm"
       >
         <div className="flex items-center space-x-3">
           <motion.div 
@@ -209,7 +220,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
               initial={{ x: -20, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               transition={{ delay: 0.2, duration: 0.3 }}
-              className="font-semibold text-gray-900"
+              className="font-semibold text-white"
             >
               AgentFlow AI Assistant
             </motion.h3>
@@ -220,7 +231,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: -10, opacity: 0 }}
                 transition={{ duration: 0.2 }}
-                className="text-sm text-gray-500"
+                className="text-sm text-white/60"
               >
                 {isLoading ? (
                   <span className="flex items-center space-x-1">
@@ -258,7 +269,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
             }}
             className="w-2 h-2 bg-green-500 rounded-full"
           />
-          <span className="text-xs text-gray-500 font-medium">Live</span>
+          <span className="text-xs text-white/60 font-medium">Live</span>
         </motion.div>
       </motion.div>
 
@@ -305,7 +316,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
                     relative px-4 py-3 rounded-2xl shadow-sm cursor-default
                     ${message.role === 'user' 
                       ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-br-md' 
-                      : 'bg-gradient-to-r from-gray-50 to-gray-100 text-gray-900 rounded-bl-md border border-gray-200'
+                      : 'bg-white/10 backdrop-blur-sm text-white rounded-bl-md border border-white/10'
                     }
                   `}
                 >
@@ -329,7 +340,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
                       }}
                       whileTap={{ scale: 0.9 }}
                       onClick={() => copyMessage(message.id, message.content)}
-                      className="absolute -top-2 -right-2 w-6 h-6 bg-white border border-gray-200 rounded-full shadow-sm flex items-center justify-center hover:bg-gray-50 transition-all opacity-0 group-hover:opacity-100"
+                      className="absolute -top-2 -right-2 w-6 h-6 bg-white/10 backdrop-blur-sm border border-white/20 rounded-full shadow-sm flex items-center justify-center hover:bg-white/20 transition-all opacity-0 group-hover:opacity-100"
                     >
                       <AnimatePresence mode="wait">
                         {copiedMessageId === message.id ? (
@@ -340,7 +351,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
                             exit={{ scale: 0, rotate: 180 }}
                             transition={{ duration: 0.3 }}
                           >
-                            <CheckCircle className="w-3 h-3 text-green-600" />
+                            <CheckCircle className="w-3 h-3 text-green-500" />
                           </motion.div>
                         ) : (
                           <motion.div
@@ -350,7 +361,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
                             exit={{ scale: 0 }}
                             transition={{ duration: 0.2 }}
                           >
-                            <Copy className="w-3 h-3 text-gray-600" />
+                            <Copy className="w-3 h-3 text-white" />
                           </motion.div>
                         )}
                       </AnimatePresence>
@@ -369,11 +380,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
                 >
                   <div className="flex items-center space-x-2">
                     {message.role === 'user' ? (
-                      <User className="w-3 h-3 text-gray-400" />
+                      <User className="w-3 h-3 text-white/40" />
                     ) : (
-                      <Bot className="w-3 h-3 text-gray-400" />
+                      <Bot className="w-3 h-3 text-white/40" />
                     )}
-                    <span className="text-xs text-gray-500">
+                    <span className="text-xs text-white/40">
                       {formatTime(message.timestamp)}
                     </span>
                   </div>
@@ -420,7 +431,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
                   repeat: Infinity,
                   repeatType: "reverse"
                 }}
-                className="bg-gradient-to-r from-gray-50 to-gray-100 px-4 py-3 rounded-2xl rounded-bl-md border border-gray-200"
+                className="bg-white/10 backdrop-blur-sm px-4 py-3 rounded-2xl rounded-bl-md border border-white/10"
               >
                 <div className="flex items-center space-x-3">
                   <div className="flex space-x-1">
@@ -444,7 +455,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
                   <motion.span 
                     animate={{ opacity: [0.5, 1, 0.5] }}
                     transition={{ duration: 1.5, repeat: Infinity }}
-                    className="text-xs text-gray-500 font-medium"
+                    className="text-xs text-white/60 font-medium"
                   >
                     AI is thinking...
                   </motion.span>
@@ -462,7 +473,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
         initial={{ y: 20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ delay: 0.3, duration: 0.4 }}
-        className="border-t border-gray-200 p-4 bg-gradient-to-r from-gray-50/50 to-white"
+        className="border-t border-white/10 p-4 bg-white/5 backdrop-blur-sm"
       >
         <div className="flex items-center space-x-3">
           <div className="flex-1 relative">
@@ -478,7 +489,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
                 scale: 1.01,
                 transition: { duration: 0.2 }
               }}
-              className="w-full px-4 py-3 pr-16 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-50 disabled:cursor-not-allowed transition-all duration-200"
+              className="w-full px-4 py-3 pr-16 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-white/5 disabled:cursor-not-allowed transition-all duration-200"
             />
             <motion.div 
               className="absolute right-3 top-1/2 transform -translate-y-1/2"
@@ -488,13 +499,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
               }}
               transition={{ duration: 1, repeat: inputValue.length > 400 ? Infinity : 0 }}
             >
-              <span className="text-xs">
+              <span className="text-xs text-white/40">
                 {inputValue.length}/500
               </span>
             </motion.div>
           </div>
           
-          <AnimatedButton
+          <button
             onClick={sendMessage}
             disabled={!inputValue.trim() || isLoading}
             className="px-4 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-xl hover:from-blue-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:bg-gray-300 disabled:cursor-not-allowed transition-all duration-200 flex items-center space-x-2 shadow-sm"
@@ -524,14 +535,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className = '' }) => {
                 </motion.div>
               )}
             </AnimatePresence>
-          </AnimatedButton>
+          </button>
         </div>
         
         <motion.div 
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.5, duration: 0.3 }}
-          className="mt-3 text-xs text-gray-500 text-center flex items-center justify-center space-x-2"
+          className="mt-3 text-xs text-white/40 text-center flex items-center justify-center space-x-2"
         >
           <motion.div
             animate={{ rotate: 360 }}

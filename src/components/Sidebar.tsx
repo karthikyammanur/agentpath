@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
-  AnimatedButton,
   StaggerContainer,
   AnimatedWrapper
 } from './AnimatedWrapper';
@@ -82,207 +81,127 @@ const Sidebar: React.FC<SidebarProps> = ({ className }) => {
 
   return (
     <div className={cn(
-      "flex flex-col h-full bg-gray-900 text-gray-100 w-64 fixed left-0 top-0 z-40 border-r border-gray-800",
+      "flex flex-col h-full bg-black/80 backdrop-blur-xl text-white w-64 fixed left-0 top-0 z-40 border-r border-white/10",
       className
     )}>
-      {/* Enhanced Logo */}
-      <AnimatedWrapper 
-        variant="fadeInUp" 
-        className="flex items-center px-6 py-4 border-b border-gray-800"
-      >
-        <motion.div 
-          initial={{ scale: 0, rotate: -180 }}
-          animate={{ scale: 1, rotate: 0 }}
-          whileHover={{ 
-            scale: 1.1, 
-            rotate: 5,
-            transition: { duration: 0.2 }
-          }}
-          className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-700 rounded-lg flex items-center justify-center mr-3 shadow-lg"
-        >
+      {/* Logo */}
+      <div className="flex items-center px-6 py-4 border-b border-white/10">
+        <div className="w-8 h-8 bg-blue-400 rounded-lg flex items-center justify-center mr-3">
           <Rocket className="w-5 h-5 text-white" />
-        </motion.div>
-        <motion.span 
-          initial={{ x: -20, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          transition={{ delay: 0.2, duration: 0.4 }}
-          className="font-semibold text-xl text-white"
-        >
+        </div>
+        <span className="font-semibold text-xl text-white">
           AgentFlow
-        </motion.span>
-      </AnimatedWrapper>
+        </span>
+      </div>
 
       {/* Enhanced Navigation */}
-      <nav className="flex-1 px-4 py-6">
-        <StaggerContainer 
-          as="ul" 
-          className="space-y-2"
-          staggerDelay={0.05}
-        >
+      <nav className="flex-1 px-4 py-6" aria-label="Main navigation">
+        <ul className="space-y-2" role="list">
           {navigationItems.map((item, index) => {
             const Icon = item.icon;
             return (
-              <AnimatedWrapper 
-                key={item.href}
-                variant="staggerItem"
-                as="li"
-              >
-                <motion.div
-                  whileHover={{ x: 4 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="relative"
-                >
+              <li key={item.href}>
+                <div className="relative">
                   <Link
                     href={item.href}
                     className={cn(
-                      "flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-all duration-200 group relative overflow-hidden",
+                      "flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-all duration-150",
+                      "focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-black",
                       item.active
-                        ? "bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-lg"
-                        : "text-gray-300 hover:text-white hover:bg-gray-800"
+                        ? "bg-white/10 text-white border-l-2 border-blue-500"
+                        : "text-white/60 hover:text-white hover:bg-white/5"
                     )}
+                    aria-current={item.active ? "page" : undefined}
+                    aria-label={`Navigate to ${item.label}`}
                   >
-                    {/* Background animation on hover */}
-                    <motion.div
-                      className="absolute inset-0 bg-gradient-to-r from-blue-600/20 to-blue-700/20 opacity-0"
-                      whileHover={{ opacity: item.active ? 0 : 1 }}
-                      transition={{ duration: 0.2 }}
-                    />
+                    <Icon className={cn(
+                      "w-5 h-5 mr-3 transition-colors duration-150",
+                      item.active ? "text-white" : "text-white/60"
+                    )} aria-hidden="true" />
                     
-                    <motion.div
-                      animate={{
-                        rotate: item.active ? [0, 5, -5, 0] : 0,
-                        scale: item.active ? [1, 1.1, 1] : 1
-                      }}
-                      transition={{
-                        duration: 0.6,
-                        ease: "easeInOut"
-                      }}
-                    >
-                      <Icon className={cn(
-                        "w-5 h-5 mr-3 transition-all duration-200 relative z-10",
-                        item.active ? "text-white" : "text-gray-400 group-hover:text-white group-hover:scale-110"
-                      )} />
-                    </motion.div>
-                    
-                    <span className="flex-1 relative z-10">{item.label}</span>
+                    <span className="flex-1">{item.label}</span>
                     
                     {(item as any).badge && (
-                      <motion.span 
-                        initial={{ scale: 0, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        transition={{ delay: index * 0.1 + 0.3, type: "spring", stiffness: 300 }}
-                        whileHover={{ scale: 1.1 }}
-                        className="px-2 py-0.5 text-xs bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-full font-medium shadow-sm relative z-10"
-                      >
+                      <span className="px-2 py-0.5 text-xs bg-blue-500/20 text-blue-400 rounded-full font-medium" aria-label={`${(item as any).badge} badge`}>
                         {(item as any).badge}
-                      </motion.span>
+                      </span>
                     )}
                   </Link>
-                  
-                  {/* Active indicator */}
-                  <AnimatePresence>
-                    {item.active && (
-                      <motion.div
-                        className="absolute left-0 top-1/2 w-1 h-8 bg-gradient-to-b from-blue-400 to-blue-500 rounded-r-full shadow-lg"
-                        layoutId="activeTab"
-                        initial={{ scaleY: 0, y: "-50%" }}
-                        animate={{ scaleY: 1, y: "-50%" }}
-                        exit={{ scaleY: 0, y: "-50%" }}
-                        transition={{ duration: 0.3, ease: "easeOut" }}
-                      />
-                    )}
-                  </AnimatePresence>
-                </motion.div>
-              </AnimatedWrapper>
+                </div>
+              </li>
             );
           })}
-        </StaggerContainer>
+        </ul>
       </nav>
 
-      {/* Enhanced User Profile */}
-      <AnimatedWrapper 
-        variant="fadeInUp" 
-        delay={0.4}
-        className="px-4 py-4 border-t border-gray-800"
-      >
+      {/* User Profile */}
+      <div className="px-4 py-4 border-t border-white/10">
         <div className="relative">
-          <AnimatedButton
+          <button
             onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-            className="flex items-center w-full px-3 py-2.5 rounded-lg hover:bg-gray-800 transition-all duration-200 group"
+            className="flex items-center w-full bg-white/5 border border-white/10 rounded-lg p-3 hover:bg-white/5 transition-all duration-150 group focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-black"
+            aria-expanded={isUserMenuOpen}
+            aria-haspopup="true"
+            aria-label="User menu"
           >
-            <motion.div 
-              whileHover={{ scale: 1.1 }}
-              className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center mr-3 shadow-sm"
-            >
-              <User className="w-4 h-4 text-white" />
-            </motion.div>
-            <div className="flex-1 text-left">
-              <motion.div 
-                initial={{ opacity: 0, y: 5 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="text-sm font-medium text-white"
-              >
-                John Doe
-              </motion.div>
-              <motion.div 
-                initial={{ opacity: 0, y: 5 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-                className="text-xs text-gray-400"
-              >
-                john@company.com
-              </motion.div>
+            <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-400 rounded-full flex items-center justify-center mr-3 shadow-sm shadow-blue-500/20">
+              <User className="w-4 h-4 text-white" aria-hidden="true" />
             </div>
-            <motion.div
-              animate={{ rotate: isUserMenuOpen ? 180 : 0 }}
-              transition={{ duration: 0.2 }}
-            >
-              <ChevronDown className="w-4 h-4 text-gray-400 group-hover:text-white transition-colors duration-200" />
-            </motion.div>
-          </AnimatedButton>
+            <div className="flex-1 text-left">
+              <div className="text-sm font-medium text-white">
+                John Doe
+              </div>
+              <div className="text-xs text-white/60">
+                john@company.com
+              </div>
+            </div>
+            <ChevronDown className={cn(
+              "w-4 h-4 text-white/60 group-hover:text-white transition-all duration-150",
+              isUserMenuOpen && "rotate-180"
+            )} aria-hidden="true" />
+          </button>
           
-          {/* Enhanced User Dropdown Menu */}
+          {/* User Dropdown Menu */}
           <AnimatePresence>
             {isUserMenuOpen && (
               <motion.div
-                initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
-                className="absolute bottom-full left-0 right-0 mb-2 bg-gray-800 rounded-lg shadow-xl border border-gray-700 backdrop-blur-sm"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 10 }}
+                transition={{ duration: 0.2 }}
+                className="absolute bottom-full left-0 right-0 mb-2 bg-black/90 backdrop-blur-xl rounded-lg shadow-xl border border-white/10"
+                role="menu"
+                aria-label="User menu"
               >
                 <div className="py-2">
-                  <motion.button
-                    whileHover={{ x: 4 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="flex items-center w-full px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-gray-700 transition-all duration-200"
+                  <button 
+                    className="flex items-center w-full px-4 py-2 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset"
+                    role="menuitem"
                   >
-                    <User className="w-4 h-4 mr-3" />
+                    <User className="w-4 h-4 mr-3" aria-hidden="true" />
                     Profile
-                  </motion.button>
-                  <motion.button
-                    whileHover={{ x: 4 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="flex items-center w-full px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-gray-700 transition-all duration-200"
+                  </button>
+                  <button 
+                    className="flex items-center w-full px-4 py-2 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset"
+                    role="menuitem"
                   >
-                    <HelpCircle className="w-4 h-4 mr-3" />
+                    <HelpCircle className="w-4 h-4 mr-3" aria-hidden="true" />
                     Help & Support
-                  </motion.button>
-                  <hr className="border-gray-700 my-1" />
-                  <motion.button
-                    whileHover={{ x: 4 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="flex items-center w-full px-4 py-2 text-sm text-red-400 hover:text-red-300 hover:bg-gray-700 transition-all duration-200"
+                  </button>
+                  <hr className="border-white/10 my-1" role="separator" />
+                  <button 
+                    className="flex items-center w-full px-4 py-2 text-sm text-red-400 hover:text-red-300 hover:bg-white/5 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-inset"
+                    role="menuitem"
                   >
-                    <LogOut className="w-4 h-4 mr-3" />
+                    <LogOut className="w-4 h-4 mr-3" aria-hidden="true" />
                     Sign out
-                  </motion.button>
+                  </button>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
         </div>
-      </AnimatedWrapper>
+      </div>
     </div>
   );
 };

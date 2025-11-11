@@ -7,7 +7,7 @@ import { Skeleton } from './AnimatedWrapper';
 // Dashboard metric card skeleton
 export const MetricCardSkeleton: React.FC = () => {
   return (
-    <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+    <div className="bg-white/[0.03] backdrop-blur-xl rounded-xl p-6 border border-white/10">
       <div className="flex items-center justify-between mb-4">
         <Skeleton width="40%" height="1.25rem" />
         <Skeleton width="2rem" height="2rem" className="rounded-lg" />
@@ -23,7 +23,7 @@ export const MetricCardSkeleton: React.FC = () => {
 // Template card skeleton
 export const TemplateCardSkeleton: React.FC = () => {
   return (
-    <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+    <div className="bg-white/[0.03] backdrop-blur-xl rounded-xl p-6 border border-white/10">
       <div className="flex items-center space-x-3 mb-4">
         <Skeleton width="3rem" height="3rem" className="rounded-lg" />
         <div className="flex-1 space-y-2">
@@ -46,7 +46,7 @@ export const TemplateCardSkeleton: React.FC = () => {
 // Agent card skeleton
 export const AgentCardSkeleton: React.FC = () => {
   return (
-    <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+    <div className="bg-white/[0.03] backdrop-blur-xl rounded-xl p-6 border border-white/10">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
           <Skeleton width="2.5rem" height="2.5rem" className="rounded-lg" />
@@ -97,6 +97,9 @@ export const ChatMessageSkeleton: React.FC = () => {
 
 // Chart skeleton
 export const ChartSkeleton: React.FC = () => {
+  // Use fixed heights to avoid hydration mismatch
+  const barHeights = ['65%', '80%', '55%', '90%', '70%', '60%', '85%'];
+  
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
@@ -104,11 +107,11 @@ export const ChartSkeleton: React.FC = () => {
         <Skeleton width="20%" height="0.875rem" />
       </div>
       <div className="h-64 flex items-end space-x-2">
-        {Array.from({ length: 7 }).map((_, i) => (
+        {barHeights.map((height, i) => (
           <Skeleton
             key={i}
             width="100%"
-            height={`${Math.random() * 60 + 40}%`}
+            height={height}
             className="rounded-t"
           />
         ))}
@@ -175,7 +178,7 @@ export const PageSkeleton: React.FC = () => {
         </div>
         <div className="space-y-4">
           {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="bg-white rounded-xl p-4 shadow-sm border">
+            <div key={i} className="bg-white/[0.03] backdrop-blur-xl rounded-xl p-4 border border-white/10">
               <Skeleton width="60%" height="1rem" className="mb-3" />
               <div className="space-y-2">
                 <Skeleton width="100%" height="0.75rem" />
